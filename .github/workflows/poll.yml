@@ -1,0 +1,93 @@
+name: F-NJT rail poll and Pages publish
+
+on:
+  schedule:
+    - cron: '*/15 5-9,15-19 * * 1-5'
+      timezone: America/New_York
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: f-njt-poll-and-publish
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the latest default branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install HTTP client
+        run: python -m pip install 'requests>=2.32.4,<3'
+
+      - name: Build rail snapshot and log the poll
+        env:
+          NJT_USERNAME: ${{ secrets.NJT_USERNAME }}
+          NJT_PASSWORD: ${{ secrets.NJT_PASSWORD }}
+          NJT_RSS_URL: ${{ vars.NJT_RSS_URL }}
+        run: python build_live_status.py
+
+      - name: Commit and sync generated data
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.name 'github-actions[bot]'
+          git add -- status.json telemetry_log.csv
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update F-NJT rail snapshot and telemetry'
+          fi
+
+          branch="$(git branch --show-current)"
+          for attempt in 1 2 3; do
+            git fetch origin "refs/heads/$branch:refs/remotes/origin/$branch"
+            if ! git rebase "origin/$branch"; then
+              git rebase --abort
+              echo "::error::Generated files conflict with an upstream edit. Resolve the overlap and run the workflow again."
+              exit 1
+            fi
+            if git push origin "HEAD:refs/heads/$branch"; then
+              exit 0
+            fi
+          done
+          echo "::error::The snapshot could not be pushed. Check branch rules and the workflow's contents permission."
+          exit 1
+
+      - name: Gather site files
+        run: |
+          mkdir -p _site
+          cp index.html status.json _site/
+
+      - name: Upload website package
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: poll
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@v4
