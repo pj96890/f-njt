@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "poll_id": "gha-53166058330",
+  "generated_at_utc": "2027-01-01T16:29:03+00:00",
+  "leaf_season_active": false,
+  "rss_state": "ok",
+  "station_messages_state": "unavailable",
+  "active_advisories": [
+    {
+      "title": "Rail advisory",
+      "description": "Montclair-Boonton/Morris & Essex Lines: Service Changes due to Amtrak Bridge Repair Work on the Northeast Corridor – Saturday, January 9 through Monday, January 11, 2027",
+      "pub_date": "2026-12-30T20:11:05+00:00",
+      "category": "Amtrak / Portal / Tunnel",
+      "source": "RSS",
+      "scope": ""
+    }
+  ],
+  "live_telemetry": {
+    "state": "not_configured",
+    "api_connected": false,
+    "monitored_stations": [
+      "Dover",
+      "Summit",
+      "New York Penn Station",
+      "Hoboken"
+    ],
+    "station_status": {
+      "DO": "not_configured",
+      "SM": "not_configured",
+      "NY": "not_configured",
+      "HB": "not_configured"
+    },
+    "canceled_trains": [],
+    "delayed_trains": [],
+    "crowding_alerts": []
+  }
+}
