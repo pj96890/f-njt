@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Three-weekday commute outlook for NJ Transit’s Dover Main Line and Gladstone Branch, with rail status and crowding alerts.">
+<meta name="theme-color" content="#101827">
+<title>F-NJT · Fix NJ Transit | Morris &amp; Essex Commute Outlook</title>
+<style>
+  :root { color-scheme: dark; --bg:#101827; --panel:#192536; --line:#344459; --ink:#f0f5fa; --muted:#b4c1d1; --mint:#82e6bc; --amber:#ffce83; --rose:#ffadb9; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:1rem/1.55 system-ui,sans-serif; }
+  .wrap { width:min(68rem,calc(100% - 2rem)); margin-inline:auto; }
+  header,footer { border-block-end:1px solid var(--line); }
+  header .wrap { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding-block:1rem; }
+  .brand { display:flex; align-items:center; gap:.75rem; }
+  .badge { background:var(--mint); color:#0b3024; padding:.4rem .6rem; border-radius:.55rem; font-weight:900; letter-spacing:-.04em; white-space:nowrap; }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:1.05rem; }
+  h2 { font-size:1.3rem; line-height:1.2; }
+  h3 { font-size:1.1rem; }
+  .muted,small { color:var(--muted); }
+  small,.meta { font-size:.85rem; }
+  a { color:var(--mint); text-underline-offset:.2em; }
+  button,label { font:inherit; }
+  button { color:var(--ink); background:#243347; border:1px solid var(--line); border-radius:.5rem; padding:.5rem .75rem; cursor:pointer; }
+  button[aria-pressed="true"] { color:#0b3024; background:var(--mint); border-color:var(--mint); font-weight:700; }
+  button:disabled { opacity:.65; cursor:wait; }
+  :focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
+  main { padding-block:1.35rem 2rem; display:grid; gap:1.35rem; }
+  .panel { background:var(--panel); border:1px solid var(--line); padding:1rem; border-radius:.8rem; min-width:0; overflow-wrap:anywhere; }
+  .hero { padding:1.25rem; border-top:3px solid var(--mint); }
+  .hero p,.panel > p { margin-top:.35rem; }
+  .controls,.stations { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem 1rem; margin-top:.8rem; }
+  .tabs { display:flex; flex-wrap:wrap; gap:.35rem; }
+  .heading { display:flex; align-items:baseline; justify-content:space-between; gap:.4rem 1rem; flex-wrap:wrap; margin-bottom:.65rem; }
+  .forecasts,.details { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
+  .details { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .score { font-size:2rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .low { color:var(--mint); } .elevated { color:var(--amber); } .high { color:var(--rose); }
+  .alerts { border-color:#805262; }
+  ul { padding-left:1.2rem; margin:.6rem 0 0; }
+  li+li { margin-top:.55rem; }
+  footer { border-block-start:1px solid var(--line); border-block-end:0; padding-block:1rem; }
+  [hidden] { display:none !important; }
+  @media(max-width:45rem) { .forecasts,.details { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <span class="badge">F-NJT</span>
+      <div><h1>Fix NJ Transit</h1><small>Morris &amp; Essex commute outlook</small></div>
+    </div>
+    <div class="tabs" role="group" aria-label="Choose a branch">
+      <button type="button" data-branch="Dover Main" aria-pressed="true">Dover Main Line</button>
+      <button type="button" data-branch="Gladstone" aria-pressed="false">Gladstone Branch</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="panel hero" aria-labelledby="hero">
+    <h2 id="hero">Dover Main Line commute outlook</h2>
+    <p class="muted">Weather-based disruption estimates and the latest available NJ Transit rail snapshot.</p>
+    <p id="leaf" class="meta elevated" hidden>Slippery rail season · Oct 1–Dec 10</p>
+    <div class="controls">
+      <label><input type="checkbox" id="track-work"> Include active track work</label>
+      <button type="button" id="refresh">Refresh feeds</button>
+    </div>
+  </section>
+  <section class="panel alerts" id="train-alerts" aria-labelledby="train-heading" hidden>
+    <h2 id="train-heading">Train delays, cancellations and crowding</h2>
+    <ul id="train-list"></ul>
+  </section>
+  <section aria-labelledby="forecast-heading">
+    <div class="heading">
+      <h2 id="forecast-heading">Three-weekday outlook</h2>
+      <p id="weather-state" class="muted meta" role="status">Checking NWS hourly forecast…</p>
+    </div>
+    <div id="forecast-grid" class="forecasts"></div>
+  </section>
+  <div class="details">
+    <section class="panel" aria-labelledby="advisory-heading">
+      <h2 id="advisory-heading">NJ Transit advisories</h2>
+      <p id="rail-state" class="muted meta" role="status">Checking for a rail snapshot…</p>
+      <p id="advisory-state" class="muted meta"></p>
+      <ul id="advisory-list"></ul>
+      <div class="stations meta">
+        <a href="https://www.njtransit.com/travel-alerts-to">Official NJ Transit alerts</a>
+        <a href="https://www.njtransit.com/dv-to">DepartureVision</a>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="options-heading">
+      <h2 id="options-heading">Backup routes</h2>
+      <ul id="options"></ul>
+    </section>
+  </div>
+  <noscript><p class="panel">Enable JavaScript to load the weather and rail snapshots.</p></noscript>
+</main>
+<footer>
+  <div class="wrap meta muted">
+    <a href="https://f-njt.com/">F-NJT · Fix NJ Transit</a> · Independent commuter project.
+    Weather from NOAA/NWS. Rail snapshots sourced from NJ Transit may be delayed.
+  </div>
+</footer>
+<script>
+  "use strict";
+  const NWS_URL = "https://api.weather.gov/gridpoints/PHI/67,120/forecast/hourly";
+  const TIME_ZONE = "America/New_York";
+  const HOUR = 3600000;
+  const dateParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23"
+  });
+  const clock = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIME_ZONE, weekday: "short", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit", timeZoneName: "short"
+  });
+  const dayLabel = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", weekday: "short", month: "short", day: "numeric"
+  });
+  const el = id => document.getElementById(id);
+  const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === "object") : [];
+  const dateKey = date => new Date(date).toISOString().slice(0, 10);
+  const asUtcDate = key => new Date(key + "T00:00:00Z");
+  const formatTime = value => Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "";
+  let branch = "Dover Main";
+  let forecast = null;
+  let snapshot = null;
+  let weatherMessage = "";
+  let railMessage = "";
+
+  function easternParts(date) {
+    const parts = Object.fromEntries(dateParts.formatToParts(date).map(p => [p.type, p.value]));
+    return { key: [parts.year, parts.month, parts.day].join("-"), hour: Number(parts.hour) };
+  }
+
+  function isLeafDate(key) {
+    const monthDay = key.slice(5);
+    return monthDay >= "10-01" && monthDay <= "12-10";
+  }
+
+  function forecastDates(now) {
+    const local = easternParts(now);
+    const date = asUtcDate(local.key);
+    if (local.hour >= 20) date.setUTCDate(date.getUTCDate() + 1);
+    const dates = [];
+    while (dates.length < 3) {
+      if (date.getUTCDay() % 6 !== 0) dates.push(dateKey(date));
+      date.setUTCDate(date.getUTCDate() + 1);
+    }
+    return dates;
+  }
+
+  function estimatePrecipitation(description, probability) {
+    const p = probability / 100;
+    if (/heavy rain|thunderstorm/i.test(description)) return 1.25 * Math.max(p, 0.7);
+    if (/rain|showers|wintry|snow/i.test(description)) return 0.55 * Math.max(p, 0.4);
+    if (/drizzle/i.test(description)) return 0.15 * p;
+    return 0;
+  }
+
+  function summarizeForecast(payload, now) {
+    const periods = payload?.properties?.periods;
+    if (!Array.isArray(periods) || !periods.length) throw new Error("Missing NWS hours");
+    const hours = new Map();
+    for (const p of list(periods)) {
+      const start = Date.parse(p.startTime);
+      const end = Date.parse(p.endTime);
+      if (!Number.isFinite(start) || end - start !== HOUR || end <= now) continue;
+      const local = easternParts(start);
+      const wind = typeof p.windSpeed === "string" && /mph/i.test(p.windSpeed)
+        ? p.windSpeed.match(/\d+/g)?.map(Number) : null;
+      const description = typeof p.shortForecast === "string" ? p.shortForecast.trim() : "";
+      const probability = p.probabilityOfPrecipitation?.value;
+      if (!wind?.length || !description) continue;
+      const precip = Number.isFinite(probability) && probability >= 0 && probability <= 100
+        ? estimatePrecipitation(description, probability) : null;
+      if (precip === null) continue;
+      if (!hours.has(local.key)) hours.set(local.key, new Map());
+      hours.get(local.key).set(start, { hour: local.hour, wind: Math.max(...wind), precip, description });
+    }
+    return hours;
+  }
+
+  function forecastDay(key, hours, now) {
+    const local = easternParts(now);
+    const startHour = key === local.key ? Math.max(5, local.hour) : 5;
+    const samples = [...(hours?.get(key)?.values() || [])].filter(p => p.hour >= startHour && p.hour < 20);
+    if (!samples.length) return null;
+    const previousDate = asUtcDate(key);
+    previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+    const previous = hours.get(dateKey(previousDate));
+    // Require both local midnight boundaries and every real hour between them, including DST days.
+    const midnight = entries => [...(entries?.entries() || [])].find(([, p]) => p.hour === 0)?.[0];
+    const priorStart = midnight(previous);
+    const currentStart = midnight(hours.get(key));
+    const priorComplete = previous && currentStart > priorStart && previous.size === (currentStart - priorStart) / HOUR;
+    const wettest = samples.reduce((max, p) => p.precip > max.precip ? p : max);
+    return {
+      wind: Math.max(...samples.map(p => p.wind)), rain: wettest.precip, description: wettest.description,
+      priorRain: priorComplete ? Math.max(...[...previous.values()].map(p => p.precip)) : null,
+      covered: samples.length, expected: 20 - startHour
+    };
+  }
+
+  function scoreRisk(key, weather, gladstone, trackWork) {
+    const leaf = isLeafDate(key) && weather.rain > 0.05 ? (gladstone ? 7.5 : 5.5) : 0;
+    const lag = weather.priorRain >= 0.5 && weather.wind >= 15
+      ? Math.min(14, weather.priorRain * weather.wind * 0.35) : 0;
+    const score = 10.2707 + 11.2627 * weather.rain + 0.8616 * weather.wind
+      + 8.4632 * Number(gladstone) + 3.9139 * Number(trackWork) + lag + leaf;
+    return { score: Math.round(Math.max(5, Math.min(95, score))), leaf, lag };
+  }
+
+  function node(tag, value, css = "") {
+    const element = document.createElement(tag);
+    if (css) element.className = css;
+    if (value !== undefined) element.textContent = value;
+    return element;
+  }
+
+  function renderWeather(now) {
+    el("weather-state").textContent = weatherMessage;
+    el("leaf").hidden = !isLeafDate(easternParts(now).key);
+    const dates = forecastDates(now);
+    const cards = dates.map(key => {
+      const card = node("article", undefined, "panel");
+      const today = key === easternParts(now).key ? "Today · " : "";
+      card.append(node("h3", today + dayLabel.format(asUtcDate(key))));
+      const weather = forecastDay(key, forecast, now);
+      if (!weather || weather.covered < weather.expected) {
+        card.append(node("p", weather
+          ? "Forecast coverage is incomplete (" + weather.covered + "/" + weather.expected + " hours)."
+          : "Hourly forecast unavailable.", "muted"));
+        return card;
+      }
+      const risk = scoreRisk(key, weather, branch === "Gladstone", el("track-work").checked);
+      const level = risk.score >= 42 ? ["High", "high"] : risk.score >= 25 ? ["Elevated", "elevated"] : ["Low", "low"];
+      card.append(
+        node("p", risk.score + " / 100", "score " + level[1]),
+        node("p", level[0] + " modeled disruption risk"),
+        node("p", weather.description + " · peak sustained wind " + weather.wind + " mph", "meta muted"),
+        node("p", "Precipitation proxy " + weather.rain.toFixed(2) + " in", "meta muted")
+      );
+      if (risk.leaf) card.append(node("p", "+" + risk.leaf + " points for slippery rail", "meta elevated"));
+      if (risk.lag) card.append(node("p", "+" + risk.lag.toFixed(1) + " points for prior-day wet soil", "meta elevated"));
+      if (weather.priorRain === null && weather.wind >= 15) {
+        card.append(node("p", "Prior-day weather coverage is incomplete.", "meta muted"));
+      }
+      return card;
+    });
+    el("forecast-grid").replaceChildren(...cards);
+  }
+
+  function renderRail(now) {
+    const feed = el("advisory-list");
+    const trains = el("train-list");
+    feed.replaceChildren();
+    trains.replaceChildren();
+    el("train-alerts").hidden = true;
+    el("advisory-state").textContent = "";
+    const stamp = Date.parse(snapshot?.generated_at_utc);
+    if (!snapshot || !Number.isFinite(stamp)) {
+      el("rail-state").textContent = railMessage;
+      return;
+    }
+    if (stamp > now + 5 * 60000 || now - stamp > 45 * 60000) {
+      el("rail-state").textContent = "Rail snapshot is out of date (" + formatTime(snapshot.generated_at_utc) + "). Check NJ Transit for current service.";
+      return;
+    }
+
+    const telemetry = snapshot.live_telemetry;
+    const state = telemetry?.state;
+    const stationStatus = Object.entries(telemetry?.station_status || {});
+    const reachable = stationStatus.filter(([, state]) => state === "ok").map(([code]) => code);
+    const notices = [];
+    if (state === "ok") notices.push("RailData: all four stations");
+    else if (state === "partial") notices.push("Partial RailData: " + reachable.join(", "));
+    else if (state === "not_configured") notices.push("RailData access pending");
+    else notices.push("RailData unavailable");
+    notices.push("Polled " + formatTime(snapshot.generated_at_utc));
+    el("rail-state").textContent = notices.join(" · ");
+
+    const advisories = list(snapshot.active_advisories).filter(item => item.category !== "System");
+    const sources = [];
+    if (snapshot.rss_state === "ok") sources.push("RSS");
+    if (snapshot.station_messages_state === "ok") sources.push("RailData station messages");
+    if (snapshot.station_messages_state === "partial") sources.push("partial RailData station messages");
+    if (sources.length) {
+      el("advisory-state").textContent = (advisories.length ? "Sources: " : "No matching advisories returned by ") + sources.join(" and ") + ".";
+    } else {
+      el("advisory-state").textContent = "Advisory feeds unavailable. Check official NJ Transit alerts.";
+    }
+    for (const item of advisories) {
+      const entry = node("li");
+      const details = [item.category, formatTime(item.pub_date)].filter(Boolean).join(" · ");
+      entry.append(node("strong", item.title), node("p", item.description), node("small", details));
+      feed.append(entry);
+    }
+
+    for (const row of list(telemetry?.canceled_trains).filter(item => item.branch === branch)) {
+      const entry = node("li");
+      const when = formatTime(row.scheduled);
+      entry.append(node("strong", row.station + " · Train " + row.train_id + " canceled"),
+        node("p", [row.destination, when].filter(Boolean).join(" · "), "meta muted"));
+      trains.append(entry);
+    }
+    for (const row of list(telemetry?.crowding_alerts).filter(item => item.branch === branch)) {
+      const departure = Date.parse(row.next_train_sched);
+      if (!Number.isFinite(departure) || departure < now) continue;
+      const entry = node("li");
+      entry.append(node("strong", row.station + " · Possible crush load on train " + row.next_train_id),
+        node("p", row.advice), node("small", formatTime(row.next_train_sched)));
+      trains.append(entry);
+    }
+    for (const row of list(telemetry?.delayed_trains).filter(item => item.branch === branch)) {
+      const entry = node("li");
+      entry.append(node("strong", row.station + " · Train " + row.train_id + " reported " + row.min_late + " min late"),
+        node("p", [row.destination, formatTime(row.scheduled)].filter(Boolean).join(" · "), "meta muted"));
+      trains.append(entry);
+    }
+    el("train-alerts").hidden = !trains.childElementCount;
+  }
+
+  function render() {
+    const now = Date.now();
+    const gladstone = branch === "Gladstone";
+    el("hero").textContent = (gladstone ? "Gladstone Branch" : "Dover Main Line") + " commute outlook";
+    const tips = gladstone ? [
+      "For a trip via Summit, confirm that the Gladstone connection is running before boarding a Dover train.",
+      "After a peak cancellation, check the next departure’s stops and allow extra boarding time."
+    ] : [
+      "If Midtown Direct service is disrupted, check Hoboken-bound trains and PATH. Confirm service and ticket options before switching.",
+      "Newark Broad Street and Summit offer transfers. Check which trains are stopping before you leave."
+    ];
+    el("options").replaceChildren(...tips.map(tip => node("li", tip)));
+    renderWeather(now);
+    renderRail(now);
+  }
+
+  async function fetchJson(url, options = {}) {
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  }
+
+  async function refresh() {
+    const button = el("refresh");
+    if (button.disabled) return;
+    button.disabled = true;
+    el("weather-state").textContent = "Checking NWS hourly forecast…";
+    el("rail-state").textContent = "Checking for a rail snapshot…";
+
+    const weatherTask = fetchJson(NWS_URL, { headers: { Accept: "application/geo+json" } }).then(data => {
+      forecast = summarizeForecast(data, Date.now());
+      const issued = formatTime(data.properties?.updateTime || data.properties?.generatedAt);
+      weatherMessage = issued ? "NWS forecast issued " + issued : "NWS forecast retrieved";
+    }).catch(() => {
+      forecast = null;
+      weatherMessage = "NWS hourly forecast unavailable. Try refreshing.";
+    }).finally(() => renderWeather(Date.now()));
+
+    const railTask = fetchJson("./status.json", { cache: "no-store" }).then(data => {
+      if (data?.schema_version !== 2 || !Number.isFinite(Date.parse(data.generated_at_utc)) ||
+          !data.live_telemetry || !Array.isArray(data.active_advisories)) {
+        throw new Error("Invalid rail snapshot");
+      }
+      snapshot = data;
+    }).catch(error => {
+      snapshot = null;
+      railMessage = error.message === "HTTP 404"
+        ? "Waiting for the first rail snapshot. Check NJ Transit for current service."
+        : "Rail snapshot unavailable. Check NJ Transit for current service.";
+    }).finally(() => renderRail(Date.now()));
+
+    try {
+      await Promise.allSettled([weatherTask, railTask]);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  for (const button of document.querySelectorAll("[data-branch]")) {
+    button.addEventListener("click", () => {
+      branch = button.dataset.branch;
+      for (const tab of document.querySelectorAll("[data-branch]")) {
+        tab.setAttribute("aria-pressed", String(tab === button));
+      }
+      render();
+    });
+  }
+  el("track-work").addEventListener("change", render);
+  el("refresh").addEventListener("click", refresh);
+  render();
+  refresh();
+  setInterval(() => { if (!el("refresh").disabled) render(); }, 60000);
+</script>
+</body>
+</html>
